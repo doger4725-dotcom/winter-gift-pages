@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#082520">
+<title>圣诞老人的信箱</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;padding:8vh 20px;background:radial-gradient(ellipse at 75% 0%,#185046,transparent 57%),linear-gradient(145deg,#0b251f,#031214);background-attachment:fixed;color:#f9e8c6;min-height:100vh;font:16px/1.65 "PingFang SC","Microsoft YaHei",sans-serif}main{margin:auto;max-width:680px}header{border-bottom:1px solid #dbb76e59;padding-bottom:20px}h1{font:500 clamp(27px,7vw,42px)/1.3 STSong,SimSun,serif;margin:15px 0;letter-spacing:.08em}small,time,label{font-size:14px;color:#ecd49c}header small{letter-spacing:.26em}svg{width:58px;margin:0 0 15px;display:block}label{display:block;margin:24px 0 8px}button,input{font:inherit;border-radius:10px;padding:10px 14px}input{width:100%;background:#00151196;border:1px solid #fdd58965;color:white}button{cursor:pointer;font-size:15px;border:0;color:#361d0a;background:linear-gradient(130deg,#ebbf75,#ffecbf);margin:15px 8px 0 0;padding:10px 22px}button:disabled{opacity:.45}.line{background:none;color:#f4d591;border:1px solid #fdd58965}p{color:#d5e2d8;white-space:pre-wrap;overflow-wrap:anywhere}article{border-radius:4px;background:linear-gradient(135deg,#fffaeb,#f4e5c7);color:#302015;padding:20px 24px;margin:18px auto;box-shadow:0 12px 45px #0002}article p{font:21px/1.75 KaiTi,STKaiti,serif;color:#3d2a18;margin:8px 0}article time{color:#7c5631}article footer{text-align:right;overflow-wrap:anywhere;color:#8b3221}#status{font-size:15px}#letters{margin-top:22px}
+body{padding:max(28px,env(safe-area-inset-top),6vh) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+header{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:20px}
+header svg{grid-row:1/3;margin:0}header h1{margin:4px 0 0}
+button:focus-visible,input:focus-visible{outline:2px solid #ffda91;outline-offset:3px}
+@media(max-width:520px){
+ header{column-gap:12px;padding-bottom:16px}header svg{width:42px}header small{font-size:12px;letter-spacing:.18em}
+ header h1{font-size:clamp(24px,6.9vw,33px)}#login button{width:100%}
+ #controls:not([hidden]){display:flex;gap:12px}#controls button{flex:1;margin-right:0;padding:10px}
+ article{padding:17px}article p{font-size:19px}article time{font-size:13px}
+}
+@media(max-height:500px){body{padding-top:max(14px,env(safe-area-inset-top))}header{padding-bottom:10px}header svg{width:40px}header h1{font-size:26px}label{margin-top:12px}}
+</style></head>
+<body><main><header>
+<svg viewBox="0 0 60 54" fill="none" stroke="#edcb81" stroke-width="1.8" stroke-linejoin="round"><path d="M3 21 30 2l27 19v29H3zm0 0 27 17 27-17M3 50l21-16m12 0 21 16"/><path fill="#d59851" d="m30 11 3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1z"/></svg>
+<small>THE NORTH POLE　·　2026</small><h1>圣诞老人的信箱</h1></header>
+<form id="login"><label for="code">信箱专属口令</label><input id="code" type="password" required placeholder="请输入你的信箱口令" autocomplete="off"><button>打开信箱</button></form>
+<section hidden id="controls"><button id="reload">查收新愿望</button><button id="exit" class="line">锁上信箱</button></section>
+<p id="status" role="status"></p><div id="letters"></div></main>
+<script>
+'use strict';
+const $=n=>document.getElementById(n),sc=crypto.subtle,utf=new TextEncoder(),dec=new TextDecoder();
+let auth=null,key=null,version=0,forwarded=null;
+function bin(s){return Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
+const params={name:'ECDH',namedCurve:'P-256'};
+async function unseal(box,k,id){
+ const b=bin(box),pub=await sc.importKey('raw',b.slice(0,65),params,false,[]);
+ const derived=await sc.deriveKey({name:'ECDH',public:pub},k,{name:'AES-GCM',length:256},false,['decrypt']);
+ const plaintext=await sc.decrypt({name:'AES-GCM',iv:b.slice(65,77),additionalData:utf.encode(id)},derived,b.slice(77));
+ return JSON.parse(dec.decode(plaintext))
+}
+function closeBox(){
+ version++;auth=null;key=null;$('login').hidden=false;$('controls').hidden=true;$('letters').replaceChildren();$('status').textContent='';$('code').value='';$('reload').disabled=false
+}
+async function update(){
+ const v=++version,controller=new AbortController(),timer=setTimeout(()=>controller.abort(),18000);$('reload').disabled=true;$('status').textContent='正在查收…';
+ try{
+  const res=await fetch('https://pine-and-polaroids-7d4a.doger4725.chatgpt.site/api/mail',{headers:{'X-Winter-Post':auth},cache:'no-store',signal:controller.signal,credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+  if(!res.ok)throw Error();
+  const {letters}=await res.json(),fragment=document.createDocumentFragment();
+  if(v!==version)return;
+  for(const {id,box,sent} of letters){
+   const row=document.createElement('article');row.innerHTML='<time></time><p></p><footer></footer>';
+   row.firstChild.textContent=new Date(sent).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'　北京时间';
+   try{const m=await unseal(box,key,id);row.querySelector('p').textContent=m.text;row.lastChild.textContent='—— '+(m.from||'匿名')}
+   catch{row.querySelector('p').textContent='这封信无法解密。'}
+   fragment.append(row)
+  }
+  if(v!==version)return;
+  $('letters').replaceChildren(fragment);$('status').textContent=letters.length?'已收到 '+letters.length+' 个愿望':'信箱里还没有来信。收到愿望后，会按寄送时间显示在这里。'
+ }catch{if(v===version)$('status').textContent='暂时无法查收，请检查网络后再试。'}
+ finally{clearTimeout(timer);if(v===version)$('reload').disabled=false}
+}
+async function enter(code){
+ try{
+  const master=await sc.importKey('raw',bin(code.trim()),'AES-GCM',false,['decrypt']);
+  const bytes=bin('0+pRjC8WLt7y+eM7P1fcy9oaIIFf8yuC71acZJ8nodHiDlRArUBsKTvctDtLXjdzQBxG2i+wHNvR9utx58YC/JTgY5vFSsy3SPb0+VyQ4lRC6f8vWJEnkoUgVXpirQrOV8LpOGiBJnRIrWh1lqxiYDy4bBeO378H8ikSUXOP/+myRXCbG8+G1bMRo+bN527uSHqAIDah7fmrdnc4wDUwHNLHakqWhzNfsARIeLEx3xVOhlu7amAowP/pXgzFxdy9QSFzKpAxplAUarcHPNxV3bJ5azL7F2mMwu9/DZAWhOLJbCdNNujzZaNGklWq0rjtsVBs0HV6MEO5CQrBnSu8N4TmIQBgJoPfaWdZz0E4IiaT4yg='),raw=await sc.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},master,bytes.slice(12));
+  const keys=JSON.parse(dec.decode(raw));key=await sc.importKey('pkcs8',bin(keys.sk),params,false,['deriveKey']);
+  auth=keys.token;$('code').value='';$('login').hidden=true;$('controls').hidden=false;
+  if(!forwarded){await update();return}
+  const v=++version;
+  try{
+   const msg=await unseal(forwarded.box,key,forwarded.id);
+   if(v!==version)return;
+   const row=document.createElement('article');row.innerHTML='<time></time><p></p><footer></footer>';
+   row.firstChild.textContent=msg.written?new Date(msg.written).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})+'　北京时间':'转交的愿望';
+   row.querySelector('p').textContent=msg.text;row.lastChild.textContent='—— '+(msg.from||'匿名');
+   $('letters').replaceChildren(row);$('status').textContent='这是她单独发来的愿望。请保留原链接，以便再次打开。'
+  }catch{if(v===version)$('status').textContent='愿望链接不完整，请重新复制。'}
+ }catch{closeBox();$('status').textContent='口令无效，请使用单独的信箱口令。'}
+}
+$('login').onsubmit=e=>{e.preventDefault();enter($('code').value)};$('reload').onclick=update;$('exit').onclick=closeBox;
+if(location.hash){
+ const code=location.hash.slice(1),match=/^star\.([0-9a-f-]{36})\.([a-zA-Z0-9_-]{125,2080})$/.exec(code);
+ history.replaceState(null,'',location.pathname);
+ if(match){
+  forwarded={id:match[1],box:match[2]};$('status').textContent='你有一颗许愿星，输入信箱口令就能拆开。';
+  $('reload').hidden=true
+ }else enter(code)
+}
+addEventListener('pagehide',closeBox);
+</script></body></html>
